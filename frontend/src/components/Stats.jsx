@@ -16,6 +16,7 @@ export default function Stats() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [lastFetch, setLastFetch] = useState(null);
+  const [error, setError] = useState(null);
   const [now, setNow] = useState(Date.now());
 
   useEffect(() => {
@@ -36,8 +37,10 @@ export default function Stats() {
       const res = await client.get('/logs/stats');
       setStats(res.data);
       setLastFetch(Date.now());
+      setError(null);
     } catch (err) {
-      console.error('Failed to fetch stats:', err);
+      console.error('Stats fetch pao:', err);
+      setError(err.message || 'Nedostupan klaster');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -57,7 +60,21 @@ export default function Stats() {
     );
   }
 
-  if (!stats) return null;
+  if (!stats) {
+    return (
+      <div className="rounded-xl p-6 bg-[var(--bg-card)] border border-red-500/30">
+        <p className="text-sm font-semibold text-red-300 mb-1">Statistika nedostupna</p>
+        <p className="text-xs text-[var(--text-secondary)]">{error || 'Nijedan cvor ne odgovara.'}</p>
+        <button
+          onClick={fetchStats}
+          disabled={refreshing}
+          className="mt-3 text-xs px-3 py-1.5 rounded-md bg-[var(--bg-input)] text-[var(--text-secondary)] border border-[var(--border)] hover:text-indigo-300 transition-colors disabled:opacity-50"
+        >
+          {refreshing ? 'Pokusavam...' : 'Pokusaj ponovo'}
+        </button>
+      </div>
+    );
+  }
 
   const levelData = Object.entries(stats.levels || {}).map(([level, count]) => ({
     name: level, count, fill: LEVEL_COLORS[level] || '#6b7280',

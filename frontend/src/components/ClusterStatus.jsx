@@ -17,6 +17,7 @@ export default function ClusterStatus() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [lastFetch, setLastFetch] = useState(null);
+  const [error, setError] = useState(null);
   const [now, setNow] = useState(Date.now());
 
   useEffect(() => {
@@ -36,8 +37,10 @@ export default function ClusterStatus() {
       const res = await client.get('/health');
       setHealth(res.data);
       setLastFetch(Date.now());
+      setError(null);
     } catch (err) {
-      console.error('Health check failed:', err);
+      console.error('Health check pao:', err);
+      setError(err.message || 'Nedostupan klaster');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -57,7 +60,22 @@ export default function ClusterStatus() {
     );
   }
 
-  if (!health) return null;
+  // Ako prvi fetch padne i nemamo nista da pokazemo, prikazi gresku
+  if (!health) {
+    return (
+      <div className="rounded-xl p-6 bg-[var(--bg-card)] border border-red-500/30">
+        <p className="text-sm font-semibold text-red-300 mb-1">Klaster nije dostupan</p>
+        <p className="text-xs text-[var(--text-secondary)]">{error || 'Nijedan cvor ne odgovara.'}</p>
+        <button
+          onClick={fetchHealth}
+          disabled={refreshing}
+          className="mt-3 text-xs px-3 py-1.5 rounded-md bg-[var(--bg-input)] text-[var(--text-secondary)] border border-[var(--border)] hover:text-indigo-300 transition-colors disabled:opacity-50"
+        >
+          {refreshing ? 'Pokusavam...' : 'Pokusaj ponovo'}
+        </button>
+      </div>
+    );
+  }
 
   const selfConfig = STATUS_CONFIG[health.status] || STATUS_CONFIG.unknown;
   const peers = Object.entries(health.cluster || {});
