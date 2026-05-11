@@ -41,3 +41,6 @@ pnpm-debug.log*
 coverage/
 .coverage
 htmlcov/
+
+# Lokalna dokumentacija (ne ide u javni repo)
+DOKUMENTACIJA.md

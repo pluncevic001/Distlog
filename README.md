@@ -36,7 +36,6 @@ distlog/
 ├── scripts/                   alternativne start/stop skripte
 ├── venv/                      Python virtualenv
 ├── distlog                    glavna control skripta
-├── PREZENTACIJA.md            plan za demo
 └── README.md
 ```
 
