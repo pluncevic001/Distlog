@@ -1,0 +1,39 @@
+# DistLog Agent Configuration
+
+# Authentication
+auth:
+  username: "agent-01"
+  password: "agent-secret"
+
+# Agent identity
+agent_id: "collector-01"
+node_id: "agent-node-01"
+
+# Server nodes (round-robin)
+nodes:
+  - "http://localhost:8001"
+
+# Source definitions
+sources:
+  - name: "web-server"
+    type: "file"
+    path: "logs/web-server.log"
+
+  - name: "auth-service"
+    type: "file"
+    path: "logs/auth-service.log"
+
+  - name: "payment-service"
+    type: "file"
+    path: "logs/payment-service.log"
+
+# Batching
+batch:
+  max_size: 100
+  flush_interval: 1.0  # seconds
+
+# Local buffer for offline resilience
+buffer_file: "agent/buffer.jsonl"
+
+# Logging
+log_level: "INFO"

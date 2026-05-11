@@ -1,0 +1,336 @@
+#!/usr/bin/env bash
+# DistLog control script
+#
+# Komande:
+#   ./distlog start            pokreni sve (3 cvora + simulator + agent + dashboard)
+#   ./distlog stop             ugasi sve
+#   ./distlog restart          stop + start
+#   ./distlog status           provjeri zdravlje klastera
+#   ./distlog kill <1|2|3>     ubij odredjen cvor (npr. ./distlog kill 2)
+#   ./distlog up <1|2|3>       vrati cvor (npr. ./distlog up 2)
+#   ./distlog audit            prikazi zadnjih 10 audit zapisa
+#   ./distlog audit-test       poskusaj obrisati audit (treba da ne uspije)
+#   ./distlog logs <1|2|3>     pokazi logove za cvor (tail -f)
+
+set -e
+
+PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
+BACKEND_DIR="$PROJECT_DIR/backend"
+FRONTEND_DIR="$PROJECT_DIR/frontend"
+LOGS_DIR="$BACKEND_DIR/logs"
+
+SECRET="distlog-cluster-secret-key-change-me"
+
+# ---- helpers ----
+
+node_db() {
+    case "$1" in
+        1) echo "distlog_node1" ;;
+        2) echo "distlog_node2" ;;
+        3) echo "distlog_node3" ;;
+        *) echo "" ;;
+    esac
+}
+
+node_port() {
+    case "$1" in
+        1) echo "8001" ;;
+        2) echo "8002" ;;
+        3) echo "8003" ;;
+        *) echo "" ;;
+    esac
+}
+
+node_peers() {
+    case "$1" in
+        1) echo '["http://localhost:8002","http://localhost:8003"]' ;;
+        2) echo '["http://localhost:8001","http://localhost:8003"]' ;;
+        3) echo '["http://localhost:8001","http://localhost:8002"]' ;;
+    esac
+}
+
+start_node() {
+    local n="$1"
+    local port=$(node_port "$n")
+    local db=$(node_db "$n")
+    local peers=$(node_peers "$n")
+
+    mkdir -p "$LOGS_DIR"
+    cd "$BACKEND_DIR"
+    NODE_ID="node-0$n" \
+    PORT="$port" \
+    DATABASE_URL="postgresql://localhost:5432/$db" \
+    SECRET_KEY="$SECRET" \
+    CLUSTER_NODES="$peers" \
+    HEALTH_CHECK_INTERVAL=5 \
+    RATE_LIMIT_LOGS=1000 \
+    nohup python -m uvicorn node.main:app --host 0.0.0.0 --port "$port" \
+        > "$LOGS_DIR/node-0$n.log" 2>&1 &
+    cd "$PROJECT_DIR"
+    echo "  node-0$n pokrenut (port $port)"
+}
+
+ensure_db() {
+    local db="$1"
+    if ! psql -lqt | cut -d \| -f 1 | grep -qw "$db"; then
+        createdb "$db" 2>/dev/null || true
+        psql -d "$db" -f "$BACKEND_DIR/db/init.sql" -q 2>/dev/null || true
+        echo "  baza $db kreirana"
+    fi
+}
+
+ensure_users() {
+    # Sva tri korisnika moraju postojati u svim bazama da login radi
+    # bez obzira na koji cvor dashboard udari.
+    local admin_hash analyst_hash agent_hash
+    admin_hash=$("$PROJECT_DIR/venv/bin/python"   -c "from passlib.context import CryptContext; print(CryptContext(schemes=['bcrypt']).hash('admin123'))")
+    analyst_hash=$("$PROJECT_DIR/venv/bin/python" -c "from passlib.context import CryptContext; print(CryptContext(schemes=['bcrypt']).hash('analyst123'))")
+    agent_hash=$("$PROJECT_DIR/venv/bin/python"   -c "from passlib.context import CryptContext; print(CryptContext(schemes=['bcrypt']).hash('agent-secret'))")
+
+    for db in distlog_node1 distlog_node2 distlog_node3; do
+        psql -d "$db" -q -c "
+            INSERT INTO users (username, password_hash, role) VALUES ('admin', '$admin_hash', 'admin')
+                ON CONFLICT (username) DO UPDATE SET password_hash = EXCLUDED.password_hash;
+            INSERT INTO users (username, password_hash, role) VALUES ('analyst', '$analyst_hash', 'analyst')
+                ON CONFLICT (username) DO UPDATE SET password_hash = EXCLUDED.password_hash;
+            INSERT INTO users (username, password_hash, role) VALUES ('agent-01', '$agent_hash', 'agent')
+                ON CONFLICT (username) DO UPDATE SET password_hash = EXCLUDED.password_hash;
+        " > /dev/null
+    done
+    echo "  admin/analyst/agent userse provjereni u sve tri baze"
+}
+
+activate_venv() {
+    if [[ -z "${VIRTUAL_ENV:-}" ]]; then
+        # shellcheck disable=SC1091
+        source "$PROJECT_DIR/venv/bin/activate"
+    fi
+}
+
+# ---- komande ----
+
+cmd_start() {
+    activate_venv
+    echo "Provjera Postgresa..."
+    pg_isready > /dev/null || { echo "Postgres nije pokrenut. Pokreni ga sa: brew services start postgresql@16"; exit 1; }
+
+    echo ""
+    echo "Provjera baza..."
+    ensure_db distlog_node1
+    ensure_db distlog_node2
+    ensure_db distlog_node3
+    ensure_users
+
+    echo ""
+    echo "Pokrecem 3 cvora..."
+    start_node 1
+    start_node 2
+    start_node 3
+
+    echo ""
+    echo "Cekam 4 sekunde da cvorovi krenu..."
+    sleep 4
+
+    echo ""
+    echo "Pokrecem simulator i agent..."
+    cd "$BACKEND_DIR"
+    nohup python simulator/simulator.py --rate 5 > "$LOGS_DIR/simulator.log" 2>&1 &
+    echo "  simulator pokrenut"
+    sleep 2
+    nohup python agent/agent.py > "$LOGS_DIR/agent.log" 2>&1 &
+    echo "  agent pokrenut"
+    cd "$PROJECT_DIR"
+
+    echo ""
+    echo "Pokrecem dashboard..."
+    if curl -s -o /dev/null -m 1 http://localhost:3000; then
+        echo "  dashboard vec radi"
+    else
+        cd "$FRONTEND_DIR"
+        nohup npm run dev > /tmp/vite.log 2>&1 &
+        cd "$PROJECT_DIR"
+        echo "  dashboard pokrenut"
+    fi
+
+    sleep 3
+    echo ""
+    cmd_status
+    echo ""
+    echo "Otvori u browseru: http://localhost:3000"
+    echo "Login: admin / admin123"
+}
+
+cmd_stop() {
+    echo "Gasim sve..."
+    pkill -f "uvicorn node.main" 2>/dev/null || true
+    pkill -f "simulator.py" 2>/dev/null || true
+    pkill -f "agent.py" 2>/dev/null || true
+    pkill -f "vite" 2>/dev/null || true
+    sleep 1
+    echo "  sve ugaseno"
+}
+
+cmd_restart() {
+    cmd_stop
+    sleep 2
+    cmd_start
+}
+
+cmd_status() {
+    echo "Status klastera:"
+    for n in 1 2 3; do
+        local port=$(node_port "$n")
+        local code
+        code=$(curl -s -o /dev/null -w "%{http_code}" -m 2 "http://localhost:$port/health" 2>/dev/null || echo "000")
+        if [[ "$code" == "200" ]]; then
+            echo "  node-0$n (port $port): ZIVI"
+        else
+            echo "  node-0$n (port $port): MRTAV"
+        fi
+    done
+}
+
+cmd_kill() {
+    local n="$1"
+    local port=$(node_port "$n")
+    if [[ -z "$port" ]]; then
+        echo "Greska: argument mora biti 1, 2 ili 3"
+        exit 1
+    fi
+    echo "Ubijam node-0$n (port $port)..."
+    if lsof -ti:"$port" > /dev/null 2>&1; then
+        lsof -ti:"$port" | xargs kill -9
+        echo "  ubijeno"
+    else
+        echo "  vec mrtvo"
+    fi
+    sleep 1
+    cmd_status
+}
+
+cmd_up() {
+    local n="$1"
+    local port=$(node_port "$n")
+    if [[ -z "$port" ]]; then
+        echo "Greska: argument mora biti 1, 2 ili 3"
+        exit 1
+    fi
+
+    if curl -s -o /dev/null -m 1 "http://localhost:$port/health" 2>/dev/null; then
+        echo "node-0$n vec radi"
+        return
+    fi
+
+    activate_venv
+    echo "Pokrecem node-0$n..."
+    start_node "$n"
+    echo "Cekam 4 sekunde..."
+    sleep 4
+    cmd_status
+}
+
+cmd_audit() {
+    psql -d distlog_node1 -c "SELECT timestamp, actor, action, resource, status FROM audit_trail ORDER BY timestamp DESC LIMIT 10;"
+}
+
+cmd_audit_test() {
+    echo "Pokusavam obrisati audit_trail..."
+    psql -d distlog_node1 -c "DELETE FROM audit_trail;"
+    echo ""
+    echo "Provjera koliko redova ostalo:"
+    psql -d distlog_node1 -c "SELECT COUNT(*) AS preostalo FROM audit_trail;"
+    echo ""
+    echo "Postgres RULES blokira DELETE - tabela je immutable."
+}
+
+cmd_rbac_test() {
+    echo "Test RBAC pristupa za sve tri role na node-01"
+    echo ""
+    declare_users=("admin:admin123" "analyst:analyst123" "agent-01:agent-secret")
+    for entry in "${declare_users[@]}"; do
+        local user="${entry%%:*}"
+        local pass="${entry##*:}"
+        local token
+        token=$(curl -s -X POST http://localhost:8001/auth/login \
+            -H "Content-Type: application/json" \
+            -d "{\"username\":\"$user\",\"password\":\"$pass\"}" \
+            | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('access_token',''))")
+        if [[ -z "$token" ]]; then
+            echo "[$user] login FAIL"
+            continue
+        fi
+        local role
+        role=$(python3 -c "import sys,json,base64; t='$token'.split('.')[1]; t+='='*(-len(t)%4); print(json.loads(base64.urlsafe_b64decode(t))['role'])")
+        echo "[$user] role=$role"
+        for ep in "/logs/stats" "/admin/audit" "/admin/users"; do
+            local code
+            code=$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:8001$ep" -H "Authorization: Bearer $token")
+            local symbol="OK"
+            [[ "$code" != "200" ]] && symbol="DENIED"
+            printf "  %-22s -> %s (%s)\n" "GET $ep" "$code" "$symbol"
+        done
+        echo ""
+    done
+    echo "Ocekivano:"
+    echo "  admin   : sve 200"
+    echo "  analyst : /logs/stats=200, /admin/*=403"
+    echo "  agent   : sve 403 (samo POST /logs je dozvoljen)"
+}
+
+cmd_logs() {
+    local n="$1"
+    if [[ -z "$n" ]]; then
+        echo "Koristi: ./distlog logs <1|2|3>"
+        exit 1
+    fi
+    tail -f "$LOGS_DIR/node-0$n.log"
+}
+
+cmd_help() {
+    cat <<EOF
+DistLog control script
+
+Komande:
+  ./distlog start            pokreni sve (3 cvora + simulator + agent + dashboard)
+  ./distlog stop             ugasi sve
+  ./distlog restart          stop + start
+  ./distlog status           provjeri zdravlje klastera
+  ./distlog kill <1|2|3>     ubij odredjen cvor
+  ./distlog up <1|2|3>       vrati cvor
+  ./distlog audit            prikazi zadnjih 10 audit zapisa (admin)
+  ./distlog audit-test       poskusaj obrisati audit (treba da ne uspije)
+  ./distlog rbac-test        testiraj sva 3 role na razlicitim endpoint-ima
+  ./distlog logs <1|2|3>     pokazi logove za cvor (tail -f)
+
+Demo flow za prezentaciju:
+  ./distlog start            (5 minuta prije)
+  ./distlog status           (provjera)
+  ./distlog rbac-test        (uzivo, pokazi razliku medu rolama)
+  ./distlog kill 2           (uzivo, ubij cvor)
+  ./distlog up 2             (uzivo, vrati cvor - anti-entropy sync)
+  ./distlog audit            (pokazi audit log)
+  ./distlog audit-test       (pokazi da je immutable)
+EOF
+}
+
+# ---- entry ----
+
+case "${1:-help}" in
+    start)         cmd_start ;;
+    stop)          cmd_stop ;;
+    restart)       cmd_restart ;;
+    status)        cmd_status ;;
+    kill)          cmd_kill "${2:-}" ;;
+    up)            cmd_up "${2:-}" ;;
+    audit)         cmd_audit ;;
+    audit-test)    cmd_audit_test ;;
+    rbac-test)     cmd_rbac_test ;;
+    logs)          cmd_logs "${2:-}" ;;
+    help|--help|-h) cmd_help ;;
+    *)
+        echo "Nepoznata komanda: $1"
+        echo ""
+        cmd_help
+        exit 1
+        ;;
+esac
