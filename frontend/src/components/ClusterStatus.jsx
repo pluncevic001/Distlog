@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import client from '../api/client';
 
 const STATUS_CONFIG = {
@@ -19,6 +19,10 @@ export default function ClusterStatus() {
   const [lastFetch, setLastFetch] = useState(null);
   const [error, setError] = useState(null);
   const [now, setNow] = useState(Date.now());
+  // Guard: ne dozvoli paralelne fetch-eve. Ako interval okine dok je
+  // prethodni jos u toku, samo ga preskoci - inace se gomilaju pending
+  // promises i browser ode na koljena.
+  const inFlightRef = useRef(false);
 
   useEffect(() => {
     fetchHealth();
@@ -32,6 +36,8 @@ export default function ClusterStatus() {
   }, []);
 
   const fetchHealth = async () => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     setRefreshing(true);
     try {
       const res = await client.get('/health');
@@ -44,6 +50,7 @@ export default function ClusterStatus() {
     } finally {
       setLoading(false);
       setRefreshing(false);
+      inFlightRef.current = false;
     }
   };
 

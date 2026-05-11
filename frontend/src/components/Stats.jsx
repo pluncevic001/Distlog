@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import {
   BarChart, Bar, Cell, XAxis, YAxis, Tooltip,
   ResponsiveContainer, CartesianGrid, LineChart, Line, Area, AreaChart,
@@ -18,6 +18,8 @@ export default function Stats() {
   const [lastFetch, setLastFetch] = useState(null);
   const [error, setError] = useState(null);
   const [now, setNow] = useState(Date.now());
+  // Guard protiv paralelnih fetch-eva
+  const inFlightRef = useRef(false);
 
   useEffect(() => {
     fetchStats();
@@ -32,6 +34,8 @@ export default function Stats() {
   }, []);
 
   const fetchStats = async () => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     setRefreshing(true);
     try {
       const res = await client.get('/logs/stats');
@@ -44,6 +48,7 @@ export default function Stats() {
     } finally {
       setLoading(false);
       setRefreshing(false);
+      inFlightRef.current = false;
     }
   };
 
