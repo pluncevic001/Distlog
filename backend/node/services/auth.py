@@ -44,13 +44,13 @@ def create_token(username: str, role: str) -> str:
         "exp": now + ttl,
         "jti": str(uuid.uuid4()),
     }
-    return jwt.encode(payload, settings.SECRET_KEY, algorithm=_ALGORITHM)
+    return jwt.encode(payload, settings.JWT_SECRET, algorithm=_ALGORITHM)
 
 
 def verify_token(token: str) -> Dict:
     """Dekodira JWT i baca 401 ako nije validan."""
     try:
-        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[_ALGORITHM])
+        payload = jwt.decode(token, settings.JWT_SECRET, algorithms=[_ALGORITHM])
         if payload.get("sub") is None:
             raise JWTError("Nedostaje subject claim")
         return payload

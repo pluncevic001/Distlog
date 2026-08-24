@@ -113,6 +113,12 @@ bash backend/certs/generate_certs.sh
 
 Generiše self-signed CA + certifikate za svaki čvor i agenta. Samo za development.
 
+**Tehnički dug:** sertifikati su pripremljeni ali još nisu wired u uvicorn i
+httpx klijent. Trenutno inter-node komunikacija ide preko HTTP-a, autentikacija
+je preko X-Node-Key shared secret-a. Za produkciju treba pokrenuti uvicorn sa
+`ssl_keyfile`/`ssl_certfile` i httpx sa `verify=path_to_ca`, plus mTLS na
+inter-node konekcijama.
+
 
 ## API endpoints
 

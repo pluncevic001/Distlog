@@ -33,11 +33,15 @@ app = FastAPI(
     description="Cvor u distribuiranom sistemu za logove",
 )
 
-# CORS - dashboard prica direktno sa svim cvorovima, ne kroz Vite proxy,
-# pa moramo dozvoliti origin sa frontend porta (i lakse za dev sa "*").
+# CORS - dashboard prica direktno sa svim cvorovima, ne kroz Vite proxy.
+# NAPOMENA: "*" sa allow_credentials=True je nevalidna CORS kombinacija,
+# browseri je odbijaju. Zato eksplicitna lista dev origin-a.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -73,6 +77,7 @@ async def on_startup():
 @app.on_event("shutdown")
 async def on_shutdown():
     replication_service.cancel_health_checks()
+    await replication_service.close()
     await storage.disconnect()
     logger.info("Cvor ugasen")
 

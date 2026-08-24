@@ -78,7 +78,7 @@ async def sync_logs(
     limit: int = Query(1000, ge=1, le=5000),
     x_node_key: str = Header(..., alias="X-Node-Key"),
 ):
-    if x_node_key != settings.SECRET_KEY:
+    if x_node_key != settings.CLUSTER_KEY:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Pogresan node key",
@@ -102,7 +102,7 @@ async def replicate_logs(
     request: Request,
     x_node_key: str = Header(..., alias="X-Node-Key"),
 ):
-    if x_node_key != settings.SECRET_KEY:
+    if x_node_key != settings.CLUSTER_KEY:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Pogresan node key",

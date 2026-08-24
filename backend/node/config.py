@@ -17,9 +17,16 @@ class Settings(BaseSettings):
         description="asyncpg connection string",
     )
 
-    SECRET_KEY: str = Field(
+    # Dva odvojena kljuca - JWT je aplikativni auth (korisnici), CLUSTER_KEY
+    # je infrastrukturni auth (server-server). Ako jedan curi, drugi ostaje
+    # nezavisan pa napadac ne moze da prelazi kompromituje ceo sistem.
+    JWT_SECRET: str = Field(
         default="change-me-in-production",
-        description="Tajni kljuc za JWT i inter-node komunikaciju",
+        description="Tajni kljuc za potpisivanje JWT tokena (aplikativni auth)",
+    )
+    CLUSTER_KEY: str = Field(
+        default="change-me-cluster-key",
+        description="Tajni kljuc za X-Node-Key header izmedju cvorova (server-server auth)",
     )
 
     CLUSTER_NODES: List[str] = Field(

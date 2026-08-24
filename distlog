@@ -19,7 +19,10 @@ BACKEND_DIR="$PROJECT_DIR/backend"
 FRONTEND_DIR="$PROJECT_DIR/frontend"
 LOGS_DIR="$BACKEND_DIR/logs"
 
-SECRET="distlog-cluster-secret-key-change-me"
+# Dva odvojena secret-a: JWT_SECRET za tokene korisnika, CLUSTER_KEY za
+# X-Node-Key izmedju cvorova. Ako jedan curi, drugi ostaje netaknut.
+JWT_SECRET="distlog-jwt-secret-change-me"
+CLUSTER_KEY="distlog-cluster-key-change-me"
 
 # ---- helpers ----
 
@@ -60,7 +63,8 @@ start_node() {
     NODE_ID="node-0$n" \
     PORT="$port" \
     DATABASE_URL="postgresql://localhost:5432/$db" \
-    SECRET_KEY="$SECRET" \
+    JWT_SECRET="$JWT_SECRET" \
+    CLUSTER_KEY="$CLUSTER_KEY" \
     CLUSTER_NODES="$peers" \
     HEALTH_CHECK_INTERVAL=5 \
     RATE_LIMIT_LOGS=1000 \
