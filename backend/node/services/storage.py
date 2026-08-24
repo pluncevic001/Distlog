@@ -160,21 +160,26 @@ class StorageService:
 
     async def get_logs_after(
         self, since: datetime, limit: int = 1000
-    ) -> List[LogEntry]:
+    ) -> Tuple[List[LogEntry], Optional[datetime]]:
         """
-        Vraca logove sa received_at strogo vecim od `since`. Koriste peers
-        kad se vracaju iz unreachable stanja da bi nadoknadili propustene logove.
+        Vraca logove sa received_at strogo vecim od `since` (u ASC redoslijedu)
+        i cursor za sljedecu stranicu. Koriste peers kad se vracaju iz
+        unreachable stanja da bi nadoknadili propustene logove.
+
+        Cursor je received_at zadnjeg vracenog loga, ili None ako je vraceno
+        manje od limit-a (znaci nema vise stranica).
         """
         pool = self._ensure_pool()
         async with pool.acquire() as conn:
             rows = await conn.fetch(
-                "SELECT id, timestamp, level, message, source, node_id, metadata "
+                "SELECT id, timestamp, level, message, source, node_id, "
+                "metadata, received_at "
                 "FROM log_entries WHERE received_at > $1 "
                 "ORDER BY received_at ASC LIMIT $2",
                 since, limit,
             )
 
-        return [
+        entries = [
             LogEntry(
                 id=row["id"],
                 timestamp=row["timestamp"],
@@ -186,6 +191,9 @@ class StorageService:
             )
             for row in rows
         ]
+        # Cursor za sljedecu stranicu samo ako smo napunili limit
+        next_cursor = rows[-1]["received_at"] if len(rows) == limit else None
+        return entries, next_cursor
 
     async def save_audit(
         self,

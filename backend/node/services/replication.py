@@ -150,7 +150,12 @@ class ReplicationService:
     async def _sync_from_peer(self, peer: str) -> None:
         """
         Povlaci sa peer-a sve logove koje jos nemamo (received_at > local_max).
+        Paginira dok endpoint vraca next_cursor - inace bi za velike prekide
+        sinhronizovao samo prvih 1000 logova pa stao.
+
         Vrti se jednom po recovery-ju; istovremene pozive de-dupliramo.
+        Safeguard: max 100 stranica (100k logova) po sync-u da se u patoloskom
+        slucaju ne bi vrtelo beskonacno.
         """
         if peer in self._sync_in_flight:
             return
@@ -165,26 +170,48 @@ class ReplicationService:
                 since = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
             headers = {"X-Node-Key": settings.CLUSTER_KEY}
-            params = {"since": since.isoformat(), "limit": 1000}
-
             client = self._get_client()
-            resp = await client.get(
-                f"{peer}/logs/sync", headers=headers, params=params, timeout=10.0,
-            )
-            resp.raise_for_status()
-            data = resp.json()
 
-            entries_raw = data.get("entries", [])
-            if not entries_raw:
+            total_synced = 0
+            cursor_iso = since.isoformat()
+            max_pages = 100
+
+            for page in range(max_pages):
+                params = {"since": cursor_iso, "limit": 1000}
+                resp = await client.get(
+                    f"{peer}/logs/sync", headers=headers, params=params, timeout=10.0,
+                )
+                resp.raise_for_status()
+                data = resp.json()
+
+                entries_raw = data.get("entries", [])
+                if not entries_raw:
+                    break
+
+                entries = [LogEntry(**e) for e in entries_raw]
+                await storage.save_logs(entries, received_by=settings.NODE_ID)
+                total_synced += len(entries)
+
+                # Ako endpoint ne vrati next_cursor, znaci da je ovo bila
+                # zadnja stranica (vratio manje od limit-a).
+                next_cursor = data.get("next_cursor")
+                if not next_cursor:
+                    break
+                cursor_iso = next_cursor
+            else:
+                logger.warning(
+                    "Sync sa %s: dostignut limit od %d stranica, ostatak ce"
+                    " se nadoknaditi u sledecem recovery ciklusu",
+                    peer, max_pages,
+                )
+
+            if total_synced > 0:
+                logger.info(
+                    "Sync sa %s: povuceno ukupno %d logova od %s",
+                    peer, total_synced, since.isoformat(),
+                )
+            else:
                 logger.info("Sync sa %s: nema sta da se nadoknadi", peer)
-                return
-
-            entries = [LogEntry(**e) for e in entries_raw]
-            await storage.save_logs(entries, received_by=settings.NODE_ID)
-            logger.info(
-                "Sync sa %s: povucen %d log(ova) od %s",
-                peer, len(entries), since.isoformat(),
-            )
         except Exception as exc:
             logger.warning("Sync sa %s nije uspio: %s", peer, exc)
         finally:

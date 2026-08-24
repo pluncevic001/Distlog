@@ -84,11 +84,14 @@ async def sync_logs(
             detail="Pogresan node key",
         )
 
-    entries = await storage.get_logs_after(since, limit=limit)
+    entries, next_cursor = await storage.get_logs_after(since, limit=limit)
     return {
         "node_id": settings.NODE_ID,
         "count": len(entries),
         "entries": [e.model_dump(mode="json") for e in entries],
+        # None znaci "nema vise stranica". Klijent koristi ovo kao cursor
+        # za sljedeci poziv da nastavi tacno gdje je stao.
+        "next_cursor": next_cursor.isoformat() if next_cursor else None,
     }
 
 
