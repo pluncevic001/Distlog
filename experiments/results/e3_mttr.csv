@@ -1,0 +1,4 @@
+trial,client_failover_ms,peer_detection_s,restart_availability_s
+1,26.64,21.06,0.01
+2,11.08,10.08,0.01
+3,8.71,9.06,0.01

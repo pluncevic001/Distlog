@@ -202,8 +202,11 @@ cmd_kill() {
         exit 1
     fi
     echo "Ubijam node-0$n (port $port)..."
-    if lsof -ti:"$port" > /dev/null 2>&1; then
-        lsof -ti:"$port" | xargs kill -9
+    # -sTCP:LISTEN filtrira samo proces koji slusa na portu.
+    # Bez toga lsof vraca i sve ESTABLISHED klijente (npr. persistent httpx
+    # konekcije sa drugih cvorova) i kill -9 bi ih sve pobijao.
+    if lsof -ti:"$port" -sTCP:LISTEN > /dev/null 2>&1; then
+        lsof -ti:"$port" -sTCP:LISTEN | xargs kill -9
         echo "  ubijeno"
     else
         echo "  vec mrtvo"

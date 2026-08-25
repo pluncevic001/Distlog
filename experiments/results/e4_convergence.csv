@@ -1,0 +1,4 @@
+partition_s,ingested_during,accumulated_on_peers,dead_lag,convergence_s,final_spread,converged,final_count_n1,final_count_n2,final_count_n3
+10.0,338,8968,8968,-1.0,8630,False,768017,759387,764080
+30.0,1039,9669,9669,-1.0,8630,False,769056,760426,765119
+60.0,2000,10630,10630,-1.0,8630,False,771056,762426,767119
