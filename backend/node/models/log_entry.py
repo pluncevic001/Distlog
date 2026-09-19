@@ -84,6 +84,14 @@ class LogQueryParams(BaseModel):
         alias="to",
         description="Kraj vremenskog opsega (ukljucivo)",
     )
+    meta_key: Optional[str] = Field(
+        default=None,
+        description="Kljuc u metadata JSONB polju za filter (npr. 'user_id')",
+    )
+    meta_value: Optional[str] = Field(
+        default=None,
+        description="Vrijednost za meta_key filter (npr. 'alice')",
+    )
     page: int = Field(
         default=1,
         ge=1,

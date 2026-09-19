@@ -66,21 +66,51 @@ cd ..
 
 ## Pokretanje
 
-Sve se kontroliše kroz jednu skriptu:
+### Opcija 1: docker-compose (najlakše)
 
 ```
-./distlog start            pokreni 3 čvora + simulator + agent + dashboard
+docker-compose up -d
+```
+
+Podize 5 kontejnera: postgres + 3 backend cvora + frontend.
+Otvori `http://localhost:5173` i uloguj se sa `admin` / `admin123`.
+
+Za stop:
+```
+docker-compose down
+```
+
+Za brisanje svih podataka:
+```
+docker-compose down -v
+```
+
+### Opcija 2: lokalni razvoj (bez dockera)
+
+Sve se kontrolise kroz jednu skriptu:
+
+```
+./distlog start            pokreni 3 cvora + simulator + agent + dashboard
 ./distlog stop             ugasi sve
 ./distlog status           provjeri zdravlje klastera
-./distlog kill <1|2|3>     namjerno ubij čvor
-./distlog up <1|2|3>       vrati čvor (anti-entropy sync radi catch-up)
+./distlog kill <1|2|3>     namjerno ubij cvor
+./distlog up <1|2|3>       vrati cvor (anti-entropy sync radi catch-up)
 ./distlog audit            zadnjih 10 audit zapisa
-./distlog audit-test       pokušaj brisanja audit log-a (ne uspijeva)
+./distlog audit-test       pokusaj brisanja audit log-a (ne uspijeva)
+./distlog rbac-test        pokazi razliku medju rolama
 ./distlog logs <1|2|3>     tail -f logs/node-0X.log
 ```
 
-Nakon `./distlog start` otvori `http://localhost:3000` i uloguj se sa
+Nakon `./distlog start` otvori `http://localhost:5173` i uloguj se sa
 `admin` / `admin123`.
+
+### Demo kredencijali
+
+| Rola | Username | Password |
+|---|---|---|
+| admin | admin | admin123 |
+| analyst | analyst | analyst123 |
+| agent | agent-01 | agent-secret |
 
 
 ## Šta sistem radi sa otkazima
@@ -128,7 +158,7 @@ inter-node konekcijama.
 | POST   | `/logs`             | Primi batch logova od agenta           | role=agent    |
 | POST   | `/logs/replicate`   | Interni endpoint za replikaciju        | X-Node-Key    |
 | GET    | `/logs/sync`        | Anti-entropy fetch                     | X-Node-Key    |
-| GET    | `/logs`             | Pretraga sa filterima i paginacijom    | analyst/admin |
+| GET    | `/logs`             | Pretraga (q/level/source/from/to/meta_key/meta_value) | analyst/admin |
 | GET    | `/logs/stats`       | Agregirana statistika (24h + hourly)   | analyst/admin |
 | GET    | `/logs/{id}`        | Dohvati jedan log po UUID              | analyst/admin |
 | WS     | `/logs/stream`      | Real-time stream (`?token=<jwt>`)      | JWT u query   |

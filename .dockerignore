@@ -1,0 +1,11 @@
+venv/
+frontend/node_modules/
+frontend/dist/
+backend/logs/
+backend/agent/buffer.jsonl
+.pids
+.git/
+experiments/results/
+*.pyc
+__pycache__/
+.DS_Store

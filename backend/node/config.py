@@ -39,8 +39,8 @@ class Settings(BaseSettings):
         description="Sekunde izmedju health-check ping-ova",
     )
     RATE_LIMIT_LOGS: int = Field(
-        default=1000,
-        description="Maksimum log ingest zahtjeva u minuti",
+        default=200,
+        description="Maksimum log ingest zahtjeva u minuti (per IP+user)",
     )
 
     class Config:

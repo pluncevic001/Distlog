@@ -2,11 +2,12 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
-// The dashboard talks directly to the backend nodes on ports 8001-8003.
-// CORS is enabled on the backend so a Vite proxy is not needed.
+// Dashboard prica direktno sa backend cvorovima na portovima 8001-8003.
+// CORS je enabled na backendu pa Vite proxy nije potreban.
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
-    port: 3000,
+    port: 5173,
+    strictPort: false,
   },
 })

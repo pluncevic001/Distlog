@@ -114,6 +114,14 @@ class StorageService:
             values.append(params.to_time)
             idx += 1
 
+        # Filter po JSON metadata polju: WHERE metadata->>'key' = 'value'
+        # JSONB u Postgresu ima built-in operator ->> koji vraca text.
+        if params.meta_key and params.meta_value is not None:
+            conditions.append(f"metadata->>${idx} = ${idx + 1}")
+            values.append(params.meta_key)
+            values.append(params.meta_value)
+            idx += 2
+
         where_clause = (" WHERE " + " AND ".join(conditions)) if conditions else ""
 
         # Prvo total count za paginaciju

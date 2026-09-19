@@ -1,0 +1,94 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: distlog-postgres
+    environment:
+      POSTGRES_USER: distlog
+      POSTGRES_PASSWORD: distlog
+      POSTGRES_DB: distlog_node1
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./backend/db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ./backend/db/init-multi.sh:/docker-entrypoint-initdb.d/00-multi.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U distlog"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  node-01:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: distlog-node-01
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ID: node-01
+      PORT: "8000"
+      DATABASE_URL: postgresql://distlog:distlog@postgres:5432/distlog_node1
+      JWT_SECRET: distlog-jwt-secret-change-me
+      CLUSTER_KEY: distlog-cluster-key-change-me
+      CLUSTER_NODES: '["http://node-02:8000","http://node-03:8000"]'
+      HEALTH_CHECK_INTERVAL: "5"
+      RATE_LIMIT_LOGS: "200"
+    ports:
+      - "8001:8000"
+
+  node-02:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: distlog-node-02
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ID: node-02
+      PORT: "8000"
+      DATABASE_URL: postgresql://distlog:distlog@postgres:5432/distlog_node2
+      JWT_SECRET: distlog-jwt-secret-change-me
+      CLUSTER_KEY: distlog-cluster-key-change-me
+      CLUSTER_NODES: '["http://node-01:8000","http://node-03:8000"]'
+      HEALTH_CHECK_INTERVAL: "5"
+      RATE_LIMIT_LOGS: "200"
+    ports:
+      - "8002:8000"
+
+  node-03:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: distlog-node-03
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ID: node-03
+      PORT: "8000"
+      DATABASE_URL: postgresql://distlog:distlog@postgres:5432/distlog_node3
+      JWT_SECRET: distlog-jwt-secret-change-me
+      CLUSTER_KEY: distlog-cluster-key-change-me
+      CLUSTER_NODES: '["http://node-01:8000","http://node-02:8000"]'
+      HEALTH_CHECK_INTERVAL: "5"
+      RATE_LIMIT_LOGS: "200"
+    ports:
+      - "8003:8000"
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    container_name: distlog-frontend
+    depends_on:
+      - node-01
+      - node-02
+      - node-03
+    ports:
+      - "5173:5173"
+
+volumes:
+  postgres-data:

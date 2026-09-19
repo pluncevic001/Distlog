@@ -67,7 +67,7 @@ start_node() {
     CLUSTER_KEY="$CLUSTER_KEY" \
     CLUSTER_NODES="$peers" \
     HEALTH_CHECK_INTERVAL=5 \
-    RATE_LIMIT_LOGS=1000 \
+    RATE_LIMIT_LOGS=200 \
     nohup python -m uvicorn node.main:app --host 0.0.0.0 --port "$port" \
         > "$LOGS_DIR/node-0$n.log" 2>&1 &
     cd "$PROJECT_DIR"
@@ -147,7 +147,7 @@ cmd_start() {
 
     echo ""
     echo "Pokrecem dashboard..."
-    if curl -s -o /dev/null -m 1 http://localhost:3000; then
+    if curl -s -o /dev/null -m 1 http://localhost:5173 || curl -s -o /dev/null -m 1 http://localhost:3000; then
         echo "  dashboard vec radi"
     else
         cd "$FRONTEND_DIR"
@@ -160,7 +160,7 @@ cmd_start() {
     echo ""
     cmd_status
     echo ""
-    echo "Otvori u browseru: http://localhost:3000"
+    echo "Otvori u browseru: http://localhost:5173"
     echo "Login: admin / admin123"
 }
 

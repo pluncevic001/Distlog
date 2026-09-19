@@ -7,7 +7,7 @@ const LEVEL_DOT = {
   DEBUG: '#9ca3af', INFO: '#4ade80', WARNING: '#fbbf24', ERROR: '#f87171', CRITICAL: '#c084fc',
 };
 
-const EMPTY_FILTERS = { q: '', level: '', source: '', from: '', to: '' };
+const EMPTY_FILTERS = { q: '', level: '', source: '', from: '', to: '', meta_key: '', meta_value: '' };
 
 export default function LogSearch() {
   const [filters, setFilters] = useState(EMPTY_FILTERS);
@@ -27,6 +27,10 @@ export default function LogSearch() {
       if (filters.source) params.source = filters.source;
       if (filters.from) params.from = filters.from;
       if (filters.to) params.to = filters.to;
+      if (filters.meta_key && filters.meta_value) {
+        params.meta_key = filters.meta_key;
+        params.meta_value = filters.meta_value;
+      }
       const res = await client.get('/logs', { params });
       setResults(res.data);
       setPage(p);
@@ -112,6 +116,26 @@ export default function LogSearch() {
               type="datetime-local"
               value={filters.to}
               onChange={(e) => setFilters({ ...filters, to: e.target.value })}
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label className={labelClass}>Metadata Kljuc</label>
+            <input
+              type="text" placeholder="npr. user"
+              value={filters.meta_key}
+              onChange={(e) => setFilters({ ...filters, meta_key: e.target.value })}
+              onKeyDown={(e) => e.key === 'Enter' && search(1)}
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label className={labelClass}>Metadata Vrijednost</label>
+            <input
+              type="text" placeholder="npr. alice"
+              value={filters.meta_value}
+              onChange={(e) => setFilters({ ...filters, meta_value: e.target.value })}
+              onKeyDown={(e) => e.key === 'Enter' && search(1)}
               className={inputClass}
             />
           </div>

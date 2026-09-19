@@ -9,9 +9,12 @@ auth:
 agent_id: "collector-01"
 node_id: "agent-node-01"
 
-# Server nodes (round-robin)
+# Server nodes (round-robin sa failover-om). Kad jedan cvor ne odgovara,
+# agent automatski prelazi na sljedeci u listi.
 nodes:
   - "http://localhost:8001"
+  - "http://localhost:8002"
+  - "http://localhost:8003"
 
 # Source definitions
 sources:
